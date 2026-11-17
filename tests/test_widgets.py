@@ -346,6 +346,75 @@ class TestWidgetMethods:
         assert query.media.public_data == "{}"
         assert query.media.chat_data == "chat"
 
+    async def test_send_widget_carries_a_caption_above_the_widget(self):
+        client = _client()
+        client.invoke = AsyncMock(return_value=MagicMock(updates=[]))
+
+        await client.send_widget(
+            1, "<b>hi</b>", width=320, height=240,
+            caption="<b>Score</b> board", show_caption_above_media=True
+        )
+
+        query = client.invoke.await_args.args[0]
+        assert isinstance(query, raw.functions.messages.SendMedia)
+        assert query.message == "Score board"
+        assert query.invert_media is True
+        bold = query.entities[0]
+        assert isinstance(bold, raw.types.MessageEntityBold)
+        assert (bold.offset, bold.length) == (0, 5)
+
+    async def test_send_widget_accepts_caption_entities_without_parse_mode(self):
+        client = _client()
+        client.invoke = AsyncMock(return_value=MagicMock(updates=[]))
+
+        await client.send_widget(
+            1, "<b>hi</b>", width=320, height=240,
+            caption="plain", caption_entities=[
+                types.MessageEntity(
+                    type=enums.MessageEntityType.UNDERLINE, offset=0, length=5
+                )
+            ]
+        )
+
+        query = client.invoke.await_args.args[0]
+        assert query.message == "plain"
+        assert isinstance(query.entities[0], raw.types.MessageEntityUnderline)
+
+    async def test_send_shared_widget_carries_a_caption_and_markup(self):
+        client = _client()
+        client.invoke = AsyncMock(return_value=MagicMock(updates=[]))
+
+        markup = types.InlineKeyboardMarkup([[
+            types.InlineKeyboardButton("Open", url="https://t.me")
+        ]])
+
+        await client.send_shared_widget(
+            1, widget_id=123, caption="ticker",
+            show_caption_above_media=True, reply_markup=markup
+        )
+
+        query = client.invoke.await_args.args[0]
+        assert query.message == "ticker"
+        assert query.invert_media is True
+        assert isinstance(query.reply_markup, raw.types.ReplyInlineMarkup)
+
+    async def test_an_ephemeral_widget_keeps_its_caption(self):
+        client = _client()
+        client.invoke = AsyncMock(return_value=MagicMock(updates=[]))
+
+        await client.send_widget(
+            1, "<b>hi</b>", width=320, height=240,
+            caption="secret", show_caption_above_media=True,
+            ephemeral_message_parameters=types.EphemeralMessageParameters(
+                receiver_user_id=2
+            )
+        )
+
+        query = client.invoke.await_args.args[0]
+        assert isinstance(query, raw.functions.ephemeral.SendMessage)
+        assert query.message == "secret"
+        assert query.invert_media is True
+
     async def test_send_shared_widget_references_the_widget_id(self):
         client = _client()
         client.invoke = AsyncMock(return_value=MagicMock(updates=[]))

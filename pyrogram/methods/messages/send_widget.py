@@ -18,10 +18,10 @@
 
 import logging
 from datetime import datetime
-from typing import Optional, Union
+from typing import List, Optional, Union
 
 import pyrogram
-from pyrogram import raw, types, utils
+from pyrogram import enums, raw, types, utils
 
 from ..ephemeral.as_ephemeral import as_ephemeral
 
@@ -39,6 +39,10 @@ class SendWidget:
         shared_widget: Optional[bool] = None,
         public_data: Optional[str] = None,
         chat_data: Optional[str] = None,
+        caption: str = "",
+        parse_mode: Optional["enums.ParseMode"] = None,
+        caption_entities: Optional[List["types.MessageEntity"]] = None,
+        show_caption_above_media: Optional[bool] = None,
         disable_notification: Optional[bool] = None,
         message_thread_id: Optional[int] = None,
         reply_parameters: Optional["types.ReplyParameters"] = None,
@@ -91,6 +95,20 @@ class SendWidget:
             chat_data (``str``, *optional*):
                 Data of the widget specific to the chat the message is sent to.
 
+            caption (``str``, *optional*):
+                Widget caption, 0-1024 characters. Shown by clients that render widgets
+                and used as the fallback text by clients that don't.
+
+            parse_mode (:obj:`~pyrogram.enums.ParseMode`, *optional*):
+                By default, texts are parsed using both Markdown and HTML styles.
+                You can combine both syntaxes together.
+
+            caption_entities (List of :obj:`~pyrogram.types.MessageEntity`):
+                List of special entities that appear in the caption, which can be specified instead of *parse_mode*.
+
+            show_caption_above_media (``bool``, *optional*):
+                Pass True, if the caption must be shown above the widget.
+
             disable_notification (``bool``, *optional*):
                 Sends the message silently.
                 Users will receive a notification with no sound.
@@ -133,6 +151,8 @@ class SendWidget:
                     allow_queries=True,
                 )
         """
+        text_params = await utils.parse_text_entities(self, caption, parse_mode, caption_entities)
+
         r = await self.invoke(
             await as_ephemeral(self, ephemeral_message_parameters, raw.functions.messages.SendMedia(
                     peer=await self.resolve_peer(chat_id),
@@ -154,9 +174,9 @@ class SendWidget:
                     random_id=self.rnd_id(),
                     schedule_date=utils.datetime_to_timestamp(schedule_date),
                     noforwards=protect_content,
+                    invert_media=show_caption_above_media if show_caption_above_media is not None else None,
                     reply_markup=await reply_markup.write(self) if reply_markup else None,
-                    entities=None,
-                    message=""
+                    **text_params
                 )
             ),
             sleep_threshold=60,

@@ -18,10 +18,10 @@
 
 import logging
 from datetime import datetime
-from typing import Optional, Union
+from typing import List, Optional, Union
 
 import pyrogram
-from pyrogram import raw, types, utils
+from pyrogram import enums, raw, types, utils
 
 from ..ephemeral.as_ephemeral import as_ephemeral
 
@@ -34,11 +34,21 @@ class SendSharedWidget:
         chat_id: Union[int, str],
         widget_id: int,
         chat_data: Optional[str] = None,
+        caption: str = "",
+        parse_mode: Optional["enums.ParseMode"] = None,
+        caption_entities: Optional[List["types.MessageEntity"]] = None,
+        show_caption_above_media: Optional[bool] = None,
         disable_notification: Optional[bool] = None,
         message_thread_id: Optional[int] = None,
         reply_parameters: Optional["types.ReplyParameters"] = None,
         schedule_date: Optional[datetime] = None,
         protect_content: Optional[bool] = None,
+        reply_markup: Optional[Union[
+            "types.InlineKeyboardMarkup",
+            "types.ReplyKeyboardMarkup",
+            "types.ReplyKeyboardRemove",
+            "types.ForceReply"
+        ]] = None,
         business_connection_id: Optional[str] = None,
         ephemeral_message_parameters: Optional["types.EphemeralMessageParameters"] = None
     ) -> "types.Message":
@@ -65,6 +75,20 @@ class SendSharedWidget:
             chat_data (``str``, *optional*):
                 Data of the widget specific to the chat the message is sent to.
 
+            caption (``str``, *optional*):
+                Widget caption, 0-1024 characters. Shown by clients that render widgets
+                and used as the fallback text by clients that don't.
+
+            parse_mode (:obj:`~pyrogram.enums.ParseMode`, *optional*):
+                By default, texts are parsed using both Markdown and HTML styles.
+                You can combine both syntaxes together.
+
+            caption_entities (List of :obj:`~pyrogram.types.MessageEntity`):
+                List of special entities that appear in the caption, which can be specified instead of *parse_mode*.
+
+            show_caption_above_media (``bool``, *optional*):
+                Pass True, if the caption must be shown above the widget.
+
             disable_notification (``bool``, *optional*):
                 Sends the message silently.
                 Users will receive a notification with no sound.
@@ -82,6 +106,10 @@ class SendSharedWidget:
             protect_content (``bool``, *optional*):
                 Protects the contents of the sent message from forwarding and saving.
 
+            reply_markup (:obj:`~pyrogram.types.InlineKeyboardMarkup` | :obj:`~pyrogram.types.ReplyKeyboardMarkup` | :obj:`~pyrogram.types.ReplyKeyboardRemove` | :obj:`~pyrogram.types.ForceReply`, *optional*):
+                Additional interface options. An object for an inline keyboard, custom reply keyboard,
+                instructions to remove reply keyboard or to force a reply from the user.
+
             business_connection_id (``str``, *optional*):
                 Unique identifier of the business connection on behalf of which the message will be sent.
 
@@ -97,6 +125,8 @@ class SendSharedWidget:
 
                 await app.send_shared_widget(chat_id, widget_id=widget.widget_id)
         """
+        text_params = await utils.parse_text_entities(self, caption, parse_mode, caption_entities)
+
         r = await self.invoke(
             await as_ephemeral(self, ephemeral_message_parameters, raw.functions.messages.SendMedia(
                     peer=await self.resolve_peer(chat_id),
@@ -113,8 +143,9 @@ class SendSharedWidget:
                     random_id=self.rnd_id(),
                     schedule_date=utils.datetime_to_timestamp(schedule_date),
                     noforwards=protect_content,
-                    entities=None,
-                    message=""
+                    invert_media=show_caption_above_media if show_caption_above_media is not None else None,
+                    reply_markup=await reply_markup.write(self) if reply_markup else None,
+                    **text_params
                 )
             ),
             sleep_threshold=60,
